@@ -1,128 +1,208 @@
-# Keepr
+# Keepr Intelligence — CS-412 Data Science Edition
 
-Keepr is a Flutter personal and group expense-tracking app. Organize your
-money into wallets, record income and expenses, and keep an at-a-glance view
-of each wallet's balance.
+### *Bridging the Philippine Household Cost-of-Living Blind Spot*
 
-> **Course-project build:** This repository contains the course version of
-> Keepr, developed for the Mobile Computing (CS-312) final project. It is a
-> root/beta version for the app's core functionality, not necessarily the
-> future release. A future version may be developed separately in another
-> repository, by a different contributor group or an individual team member.
-> Its code layout may change while retaining Keepr's core functionality.
+**Keepr (CS-412)** is a **Data Science** project modeled after the **ASEAN Data Science Explorers** framework. Built on top of the 3rd-year Mobile Computing (CS-312) Flutter expense tracker, this repository focuses exclusively on the **4th-year Data Science (CS-412)** track: transforming official **PSA OpenSTAT 2023 Family Income and Expenditure Survey (FIES)** data and live **World Bank Philippine CPI inflation** data into exploratory insights and a reusable **FastAPI** benchmarking backend.
 
-## Features
+> **Related Repositories & Deck**
+> - **Original Base App (CS-312 Mobile Computing):** [github.com/ry6969/Keepr](https://github.com/ry6969/Keepr)
+> - **Companion AI Repository:** [Keepr AI Repository](https://github.com/jimcsy/Keepr-AI) *(update link if hosted elsewhere)* — automated expense categorization & spending anomaly detection.
+> - **ASEAN DSE Storyboard:** [`presentation/Keepr_ASEAN_DSE_Storyboard.pptx`](./presentation/Keepr_ASEAN_DSE_Storyboard.pptx)
 
-- Create and manage multiple wallets, each with a customizable name, icon,
-  and color.
-- Choose between solo wallets and group wallets. Group wallets show the
-  balance per member.
-- Record income and expenses in Philippine pesos (₱), with a name and
-  optional date and time.
-- Review transactions newest first, filter the home view by wallet, and see
-  income, expenses, and balance totals.
-- Edit or delete transactions. A deleted transaction can be restored using
-  the Undo action immediately after deletion.
-- Reset a wallet's transactions while keeping the wallet, or delete the
-  wallet and its transactions.
-- Hide or show the balance on the home card.
-- Use light or dark appearance based on the device's system theme.
-- Keep wallets and transactions in a local SQLite database. The selected
-  wallet and balance-visibility preference are also saved on the device.
+---
 
-## Getting started
+## At a Glance
 
-### Requirements
+| **138 Locations** | **10 Years of CPI** | **10 Unified Buckets** | **Offline-First** |
+| :---: | :---: | :---: | :---: |
+| Philippine regions, provinces & HUCs benchmarked (PSA FIES 2023) | Live World Bank PH CPI series (`2016–2025`) with cached fallback | 18 PSA expenditure groups mapped to Keepr categories | Zero SQLite schema changes; 2–3s timeout resilience |
 
-- Flutter SDK and Dart SDK versions compatible with the constraints in
-  [`pubspec.yaml`](./pubspec.yaml).
-- A configured Flutter target device or emulator. For Android, install and
-  configure the Android SDK; for iOS, use macOS with Xcode.
+---
 
-### Run the app
+## 1. Problem Statement & Research Question
 
-From the repository root, install dependencies and launch Keepr on a connected
-device or emulator:
+| Headline Metric | Value | Context |
+| --- | --- | --- |
+| **National Food Budget Share** | **40.9%** | Average Filipino households spend over two-fifths of their annual budget on food alone (PSA FIES 2023). |
+| **Rich–Poor Food Share Gap** | **30.9 pts** | Poorest 1st-decile households spend `57.6%` on food vs. `26.7%` for the richest 10th decile. |
+| **PH CPI Inflation Shock** | **5.98% → 1.66%** | A 2022–2023 inflation surge (`~5.9%`) eroded real peso purchasing power before easing to `1.66%` in 2025. |
+
+- **Blind Expense Logging:** Students and young adults log daily expenses (*Jollibee*, *Meralco*, *Jeepney fare*) without knowing how their category shares compare to local household realities.
+- **No Inflation Context:** Nominal peso (`₱`) totals hide real purchasing power loss from multi-year CPI inflation.
+- **One-Size-Fits-All Rules:** Generic ratios (e.g., 50/30/20) ignore stark cost-of-living gaps between Metro Manila and provincial regions.
+
+> **Research Question:** *How can we transform official PSA 2023 household expenditure statistics and live World Bank CPI inflation data into real-time, location-aware budget guidance inside an everyday mobile expense tracker?*
+
+---
+
+## 2. UN SDG Alignment
+
+| UN SDG | Focus | How Keepr Data Science Contributes |
+| --- | --- | --- |
+| **SDG 1: No Poverty** | Protecting Vulnerable Budgets | Highlights how 1st-decile families spend **57.6%** on food (**23.3%** on bread & cereals alone) and **74.2%** on Food + Housing combined — leaving almost zero buffer against inflation. |
+| **SDG 8: Decent Work & Economic Growth** | Youth Financial Resilience | Equips Filipino students and young adults managing Solo & Group wallets with data-backed budgeting, supporting ASEAN digital financial literacy. |
+| **SDG 10: Reduced Inequalities** | Regional & Decile Disparities | Exposes the **30.9-point** decile food gap and urban vs. provincial cost pressures (NCR housing **28.8%** vs. PH **22.9%**) across all **138** Philippine locations. |
+
+---
+
+## 3. Data Sources & Cleaning Methodology
+
+1. **PSA OpenSTAT 2023 FIES (Table 7)** — [`backend/data/psa_fies_2023.csv`](./backend/data/psa_fies_2023.csv): **138 geographic entities** (`PHILIPPINES`, 17 regions, provinces, HUCs) × **41 expenditure rows** × **11 income deciles** (`All Income Groups`, `1st–10th Decile`) = **5,658 data rows**.
+2. **World Bank Open Data API** — [`backend/macro.py`](./backend/macro.py): Live Philippine annual CPI (`FP.CPI.TOTL.ZG`, `2016–2025`) with a 1-hour in-memory cache and offline fallback.
+
+**Cleaning Pipeline ([`backend/ds_pipeline.py`](./backend/ds_pipeline.py)):**
+- **Header & Encoding:** Skips PSA's 2 title lines (`skiprows=2`) and decodes `cp1252` to preserve `ñ` (*City of Las Piñas*, *City of Parañaque*).
+- **Dual-Purpose `..` Tokens:** Parses `".."` as `NaN` in numeric cells while flagging `".."`-prefixed rows (plus `"Fish and Other Seafood"`) as subcategories to avoid double-counting.
+- **Unit Separation & Validation:** Separates Row 1 (`Total Family Expenditure in millions`, `₱7.09T` nationally) from the 40 percentage-share rows; verified top-level sums across all 138 locations fall within `99.7%–100.8%`.
+- **Category Harmonization:** Coalesces PSA's split *Ready Made Food* rows and maps all 18 top-level PSA groups into Keepr's 10 unified categories (plus 3rd-year quick-name aliases like *Groceries*, *Travels*, *Payment*).
+
+---
+
+## 4. Key Exploratory Data Analysis Findings
+
+Charts are generated by [`backend/ds_pipeline.py`](./backend/ds_pipeline.py) and exported to [`backend/artifacts/charts/`](./backend/artifacts/charts).
+
+### Insight 1 — Regional Disparities: Housing Dominates NCR While Food Dominates Provinces
+
+![National & Regional Budget Shares Across the Philippines](./backend/artifacts/charts/01_regional_budget_comparison.png)
+
+- **NCR Housing Burden:** **28.8%** of NCR budgets go to Utilities & Housing — **5.9 pts** above the **22.9%** national average.
+- **Provincial Food Share:** Central Visayas (**41.9%**) and Davao Region (**39.7%**) allocate higher shares to Food than NCR (**37.7%**).
+- **Transport & Education:** CALABARZON leads commuting share (**7.5%**), while Central Visayas leads Education (**4.1%**).
+- **Takeaway:** Keepr benchmarks users dynamically against any of the **138** PSA locations instead of using fixed national rules.
+
+### Insight 2 — Engel's Law Confirmed: Food Drops 30.9 Points from 1st to 10th Income Decile
+
+![Income Decile Spending Shift — Engel's Law](./backend/artifacts/charts/02_engels_law_decile_curve.png)
+
+- **Classic Engel's Law:** Food share falls steeply from **57.6%** (1st Decile) to **26.7%** (10th Decile).
+- **Housing & Utilities Climb:** Rises from **16.6%** to **26.1%**, nearly tying Food in the richest decile.
+- **Health & Education Gap:** Health triples (**1.4% → 4.3%**) and Education rises (**2.7% → 4.2%**) as income grows.
+- **Takeaway:** Low-income families spend **74.2%** on Food + Housing alone, leaving minimal room for health emergencies.
+
+### Insight 3 — Food Vulnerability: Staples Take 23.3% of Poor Budgets; NCR Leads Dining Out
+
+![Food at Home vs. Food Outside the Home & Staples](./backend/artifacts/charts/03_food_subcategory_breakdown.png)
+
+- **Staple Exposure:** Bread & Cereals (rice and staples) consume **23.3%** of 1st-decile total spending vs. **4.5%** for the 10th decile.
+- **Urban Dining Out:** NCR spends **9.9%** of its total budget on *Food Regularly Consumed Outside the Home* — over **3×** Davao Region (**3.0%**).
+- **Protein Shift:** Fish & Seafood dominates lower deciles (**8.1%**), while Meat stays steady across income tiers.
+- **Takeaway:** Separating dining-out spending (*Jollibee*, *GrabFood*) from groceries directly targets urban overspending.
+
+### Insight 4 — Live World Bank CPI: Quantifying Real Purchasing Power Erosion in Pesos
+
+![Philippine Annual CPI Trend & Purchasing Power Erosion](./backend/artifacts/charts/04_ph_cpi_inflation_erosion.png)
+
+- **2022–2023 Spike:** Philippine annual CPI surged to **5.82%** (2022) and **5.98%** (2023) before cooling to **3.21%** (2024) and **1.66%** (2025).
+- **Real Peso Impact:** Even at **1.66%** (2025), a `₱30,000/month` household loses approximately **`₱5,976/year`** in real purchasing power.
+- **Takeaway:** Keepr translates abstract annual CPI percentages into exact peso erosion on each user's live wallet spend.
+
+---
+
+## 5. System Architecture & REST API (`/api/ds/*`)
+
+Python Data Science code is isolated in `backend/`; Keepr converts local SQLite centavo amounts (`amount / 100.0`) to PHP before calling the API.
+
+```mermaid
+flowchart LR
+    A["Keepr Flutter App (Android / iOS)"] -->|HTTP JSON| B["FastAPI Backend (backend/)"]
+    B --> C["PSA OpenSTAT 2023 FIES CSV"]
+    B --> D["World Bank PH CPI API (Cached)"]
+    B --> E["Exported EDA Charts (PNG)"]
+```
+
+Implemented in [`backend/ds_routes.py`](./backend/ds_routes.py):
+
+| Endpoint | Description |
+| --- | --- |
+| `GET /api/ds/locations` | Lists all 138 PSA FIES 2023 locations (`PHILIPPINES`, regions, provinces, HUCs) and 11 income deciles. |
+| `GET /api/ds/benchmarks?region=PHILIPPINES&decile=All+Income+Groups` | Returns total family expenditure (in millions) and major expenditure group percentage shares. |
+| `GET /api/ds/macro-benchmarks` | Returns live/cached Philippine annual CPI `%`, year, 10-year history, and `is_cached_fallback`. |
+| `GET /api/ds/insights?region=PHILIPPINES&decile=All+Income+Groups` | Returns aggregated FIES insights (top categories, Engel's Law food shift, and CPI erosion). |
+| `POST /api/ds/analyze-live` | Compares a user's Keepr expense shares (`%`) against PSA FIES 2023 benchmarks and live CPI erosion. |
+
+---
+
+## 6. Feasibility, Impact & ASEAN Scalability
+
+- **100% Open & Zero-Cost Stack:** Official public datasets (PSA OpenSTAT + World Bank API), lightweight `pandas` + `FastAPI`, and zero licensing fees.
+- **Immediate User Impact:** Turns passive expense logging into benchmark-aware personal and group budgeting while degrading gracefully offline.
+- **ASEAN-Wide Roadmap:**
+  1. Switch `PHL` → `IDN`, `VNM`, `THA`, `MYS`, or `SGP` in [`backend/macro.py`](./backend/macro.py) for instant live CPI benchmarks across ASEAN.
+  2. Plug each ASEAN member state's household expenditure survey into [`backend/ds_pipeline.py`](./backend/ds_pipeline.py) using the same 10-category schema.
+  3. Pair with the [Companion AI Repository](https://github.com/jimcsy/Keepr-AI) to classify local merchant transactions across Southeast Asian e-wallets and superapps.
+
+---
+
+## Project Structure
+
+```text
+Keepr-CS412/
+├── Context.md                           # Technical context & specification
+├── PRD.md                               # Product requirements document
+├── ISSUES.md                            # Sprint issues & tracker
+├── presentation/
+│   └── Keepr_ASEAN_DSE_Storyboard.pptx  # ASEAN Data Science Explorers storyboard deck
+├── pubspec.yaml                         # Flutter dependencies
+├── lib/                                 # Keepr Flutter app (CS-312 core + Insights UI)
+└── backend/                             # Isolated Python Data Science backend
+    ├── requirements.txt                 # Python dependencies
+    ├── data/
+    │   └── psa_fies_2023.csv            # PSA OpenSTAT 2023 FIES Table 7 dataset
+    ├── macro.py                         # World Bank PH CPI fetcher + cached fallback
+    ├── ds_pipeline.py                   # FIES cleaning, benchmarking & EDA chart generator
+    ├── ds_routes.py                     # FastAPI APIRouter for /api/ds/*
+    └── artifacts/
+        └── charts/                      # 4 exported PNG EDA visuals
+```
+
+---
+
+## Getting Started
+
+### Python Data Science Backend (Python 3.10+)
+
+```shell
+cd backend
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+
+# Clean PSA FIES 2023 data & regenerate all 4 EDA charts
+python ds_pipeline.py
+
+# Verify World Bank CPI fetcher & offline fallback
+python macro.py
+```
+
+### Flutter Mobile App
+
+Requires Flutter & Dart SDK versions compatible with [`pubspec.yaml`](./pubspec.yaml):
 
 ```shell
 flutter pub get
 flutter run
-```
-
-To run the automated tests:
-
-```shell
 flutter test
 ```
 
-## How to use Keepr
-
-1. Open **Wallets** in the bottom navigation and tap **+** to create a wallet.
-   Give it a name, choose an icon and color, and select **Solo** or **Group**.
-   Group wallets require at least two members.
-2. Go to **Home** and tap **+** to add a transaction. Choose a wallet, select
-   **Expenses** or **Income**, enter a name and an amount above zero, and
-   optionally set the date and time. Tap **Save**.
-3. Use the wallet selector on the home balance card to show totals and history
-   for one wallet, or choose **All Wallets** to see everything.
-4. Tap a transaction in **Expense History** to edit or delete it. Use the
-   **Undo** action in the confirmation message to restore a deleted
-   transaction.
-5. In **Wallets**, tap a wallet to edit its details. From its edit form, you
-   can reset its transactions or delete the wallet. These actions require
-   confirmation; deleting a wallet also deletes all of its transactions and
-   cannot be undone.
-6. Tap the eye icon on the home balance card to hide or show the balance.
-
-## Built with
-
-- [Flutter](https://flutter.dev/) and Dart
-- [Provider](https://pub.dev/packages/provider) for app state
-- [sqflite](https://pub.dev/packages/sqflite) for local wallet and transaction
-  storage
-- [shared_preferences](https://pub.dev/packages/shared_preferences) for
-  lightweight saved preferences
-
-## Project structure
-
-```text
-lib/
-  data/       Local database access
-  models/     Wallet and transaction models
-  screens/    Home and wallets screens
-  state/      App state and business operations
-  theme/      Light and dark themes
-  utils/      Formatting, totals, and wallet helpers
-  widgets/    Reusable cards, forms, and history components
-```
-
-## Contributors
-[](https://github.com/ry6969/SwiftConnect#contributors)
-
-Contributor Name | Role / GitHub
---- | ---
-**[Canalita, Harry D.]** | *[Lead Developer / ry6969]*
-**[Gupilan, Shanlee Yvonne T.]** | *[UI Design, Documentation, Experience Testing / Shanleegupilan8]*
-**[Mendoza, Laurence ]** | *[UI Asset Design, Documentation, Presentation / laur0819codes]*
+> **Local backend URLs:** Android Emulator `http://10.0.2.2:8000` · iOS Simulator / Desktop `http://127.0.0.1:8000` · Physical device `http://<HOST_LAN_IP>:8000`
 
 ---
 
-## License
-[](https://github.com/ry6969/SwiftConnect#license)
+## Tech Stack
 
-This application is created solely for the purpose of the **Final Project in
-Mobile Computing (CS-312)**.
+- **Data Science Backend:** Python, FastAPI, Uvicorn, pandas, requests, matplotlib, seaborn
+- **Official Data Sources:** PSA OpenSTAT 2023 FIES (Table 7), World Bank Open Data API (`FP.CPI.TOTL.ZG`)
+- **Mobile Frontend:** Flutter, Dart, Provider, `sqflite`, `shared_preferences`
 
-- **Project Scope**: The contributions of all project members and contributors
-  conclude with the submission and evaluation of this course project.
-- **Independent Continuation**: If any team member or contributor chooses to
-  continue developing this project beyond CS-312, they must do so in a separate
-  repository. They reserve the right to own and maintain their separate
-  repository independently, which shall operate as a distinct project separate
-  from this original base project repository.
+---
 
-Additionally, this version of Keepr exists only to fulfill the course
-requirement. This repository is a root/beta version of Keepr; a future release
-will be developed separately and may have a different contributor group or be
-continued by one developer from this team. The code layout may also change in
-that future repository while retaining Keepr's core functionality.
+## Attribution & License
+
+Developed for **CS-412 (Data Science)** as a continuation of the original CS-312 Mobile Computing Keepr repository ([github.com/ry6969/Keepr](https://github.com/ry6969/Keepr)).
+
+| Original CS-312 Contributor | Role / GitHub |
+| --- | --- |
+| **Canalita, Harry D.** | *Lead Developer / [ry6969](https://github.com/ry6969)* |
+| **Gupilan, Shanlee Yvonne T.** | *UI Design, Documentation, Experience Testing / [Shanleegupilan8](https://github.com/Shanleegupilan8)* |
+| **Mendoza, Laurence** | *UI Asset Design, Documentation, Presentation / [laur0819codes](https://github.com/laur0819codes)* |

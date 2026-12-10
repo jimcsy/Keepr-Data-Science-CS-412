@@ -1,208 +1,120 @@
-# Keepr Intelligence — CS-412 Data Science Edition
+# Keepr — Data Science (CS-412)
 
-### *Bridging the Philippine Household Cost-of-Living Blind Spot*
+**Keepr Intelligence (Data Science Track)** extends **Keepr**—an existing 3rd-year Flutter personal and group expense-tracking app (CS-312)—with an official Philippine household expenditure benchmarking and macroeconomic inflation analytics backend, designed in the **ASEAN Data Science Explorers (ASEAN DSE)** storyboard format.
 
-**Keepr (CS-412)** is a **Data Science** project modeled after the **ASEAN Data Science Explorers** framework. Built on top of the 3rd-year Mobile Computing (CS-312) Flutter expense tracker, this repository focuses exclusively on the **4th-year Data Science (CS-412)** track: transforming official **PSA OpenSTAT 2023 Family Income and Expenditure Survey (FIES)** data and live **World Bank Philippine CPI inflation** data into exploratory insights and a reusable **FastAPI** benchmarking backend.
-
-> **Related Repositories & Deck**
-> - **Original Base App (CS-312 Mobile Computing):** [github.com/ry6969/Keepr](https://github.com/ry6969/Keepr)
-> - **Companion AI Repository:** [Keepr AI Repository](https://github.com/jimcsy/Keepr-AI) *(update link if hosted elsewhere)* — automated expense categorization & spending anomaly detection.
-> - **ASEAN DSE Storyboard:** [`presentation/Keepr_ASEAN_DSE_Storyboard.pptx`](./presentation/Keepr_ASEAN_DSE_Storyboard.pptx)
+> **UN SDG Alignment:** **SDG 1 (No Poverty)** · **SDG 8 (Decent Work & Economic Growth)** · **SDG 10 (Reduced Inequalities)**
+>
+> *Note: Per course guidelines, the AI Final Project track is maintained separately in [`Xandrex17/Keepr`](https://github.com/Xandrex17/Keepr).*
 
 ---
 
-## At a Glance
+## 1. Official Data Sources (Zero Kaggle Datasets)
 
-| **138 Locations** | **10 Years of CPI** | **10 Unified Buckets** | **Offline-First** |
-| :---: | :---: | :---: | :---: |
-| Philippine regions, provinces & HUCs benchmarked (PSA FIES 2023) | Live World Bank PH CPI series (`2016–2025`) with cached fallback | 18 PSA expenditure groups mapped to Keepr categories | Zero SQLite schema changes; 2–3s timeout resilience |
-
----
-
-## 1. Problem Statement & Research Question
-
-| Headline Metric | Value | Context |
-| --- | --- | --- |
-| **National Food Budget Share** | **40.9%** | Average Filipino households spend over two-fifths of their annual budget on food alone (PSA FIES 2023). |
-| **Rich–Poor Food Share Gap** | **30.9 pts** | Poorest 1st-decile households spend `57.6%` on food vs. `26.7%` for the richest 10th decile. |
-| **PH CPI Inflation Shock** | **5.98% → 1.66%** | A 2022–2023 inflation surge (`~5.9%`) eroded real peso purchasing power before easing to `1.66%` in 2025. |
-
-- **Blind Expense Logging:** Students and young adults log daily expenses (*Jollibee*, *Meralco*, *Jeepney fare*) without knowing how their category shares compare to local household realities.
-- **No Inflation Context:** Nominal peso (`₱`) totals hide real purchasing power loss from multi-year CPI inflation.
-- **One-Size-Fits-All Rules:** Generic ratios (e.g., 50/30/20) ignore stark cost-of-living gaps between Metro Manila and provincial regions.
-
-> **Research Question:** *How can we transform official PSA 2023 household expenditure statistics and live World Bank CPI inflation data into real-time, location-aware budget guidance inside an everyday mobile expense tracker?*
+1. **PSA OpenSTAT 2023 Family Income and Expenditure Survey (FIES Table 7)** (`backend/data/psa_fies_2023.csv`)
+   - Full nationwide export covering **138 Philippine geographic entities** (`PHILIPPINES`, all 17 regions including `NATIONAL CAPITAL REGION` and `REGION IVA - CALABARZON`, plus all provinces and HUCs including `BATANGAS`, `City of Manila`, `Quezon City`, `City of Las Piñas`, and `City of Parañaque`).
+   - **5,658 data rows** across **41 Major Expenditure Groups** and **11 Income Decile indicators** (`All Income Groups` + `1st` to `10th Decile`).
+2. **World Bank Open Data API — Philippine Annual CPI Inflation (`FP.CPI.TOTL.ZG`)**
+   - Live endpoint: `https://api.worldbank.org/v2/country/PHL/indicator/FP.CPI.TOTL.ZG?format=json&per_page=10`
+   - 10-year Philippine CPI series (`2016–2025`, latest `2025: 1.66%`, peak `2023: 5.98%`) with null-safe parsing, `1.0s` upstream timeout, 1-hour in-memory cache, and `15s` offline fallback cache so demos never crash without internet.
 
 ---
 
-## 2. UN SDG Alignment
+## 2. Key Exploratory Data Analysis Findings
 
-| UN SDG | Focus | How Keepr Data Science Contributes |
-| --- | --- | --- |
-| **SDG 1: No Poverty** | Protecting Vulnerable Budgets | Highlights how 1st-decile families spend **57.6%** on food (**23.3%** on bread & cereals alone) and **74.2%** on Food + Housing combined — leaving almost zero buffer against inflation. |
-| **SDG 8: Decent Work & Economic Growth** | Youth Financial Resilience | Equips Filipino students and young adults managing Solo & Group wallets with data-backed budgeting, supporting ASEAN digital financial literacy. |
-| **SDG 10: Reduced Inequalities** | Regional & Decile Disparities | Exposes the **30.9-point** decile food gap and urban vs. provincial cost pressures (NCR housing **28.8%** vs. PH **22.9%**) across all **138** Philippine locations. |
+All 4 charts are plotted directly from `psa_fies_2023.csv` and live World Bank PH CPI data via `backend/ds_pipeline.py`:
 
----
+| Insight | Key Verified Finding | Chart |
+| :--- | :--- | :--- |
+| **Regional Cost-of-Living Disparities** | NCR households spend **28.8%** on Utilities & Housing (vs. **22.9%** nationally), while provincial regions allocate higher shares to Food (e.g., Central Visayas **41.9%**). | `backend/artifacts/charts/01_regional_budget_comparison.png` |
+| **Engel's Law Across Income Deciles** | Food share drops **30.9 percentage points** from the poorest **1st Decile (57.6%)** to the richest **10th Decile (26.7%)**, while Housing (`16.6% → 26.1%`), Transport (`5.4% → 7.5%`), Health (`1.4% → 4.3%`), and Financial Services rise. | `backend/artifacts/charts/02_engels_law_decile_curve.png` |
+| **Staple Vulnerability & Urban Dining** | Bread & Cereals alone consume **23.3%** of 1st-decile total budgets (vs. **4.5%** for 10th decile), while NCR spends **9.9%** dining outside the home (>3× Davao Region's **3.0%**). | `backend/artifacts/charts/03_food_subcategory_breakdown.png` |
+| **CPI Inflation & Purchasing Power Erosion** | Multi-year World Bank PH CPI peaked at **5.98% (2023)** before easing to **1.66% (2025)**—translated directly into real annual peso purchasing power lost on household budgets. | `backend/artifacts/charts/04_ph_cpi_inflation_erosion.png` |
 
-## 3. Data Sources & Cleaning Methodology
+### Exported EDA Visualizations
 
-1. **PSA OpenSTAT 2023 FIES (Table 7)** — [`backend/data/psa_fies_2023.csv`](./backend/data/psa_fies_2023.csv): **138 geographic entities** (`PHILIPPINES`, 17 regions, provinces, HUCs) × **41 expenditure rows** × **11 income deciles** (`All Income Groups`, `1st–10th Decile`) = **5,658 data rows**.
-2. **World Bank Open Data API** — [`backend/macro.py`](./backend/macro.py): Live Philippine annual CPI (`FP.CPI.TOTL.ZG`, `2016–2025`) with a 1-hour in-memory cache and offline fallback.
-
-**Cleaning Pipeline ([`backend/ds_pipeline.py`](./backend/ds_pipeline.py)):**
-- **Header & Encoding:** Skips PSA's 2 title lines (`skiprows=2`) and decodes `cp1252` to preserve `ñ` (*City of Las Piñas*, *City of Parañaque*).
-- **Dual-Purpose `..` Tokens:** Parses `".."` as `NaN` in numeric cells while flagging `".."`-prefixed rows (plus `"Fish and Other Seafood"`) as subcategories to avoid double-counting.
-- **Unit Separation & Validation:** Separates Row 1 (`Total Family Expenditure in millions`, `₱7.09T` nationally) from the 40 percentage-share rows; verified top-level sums across all 138 locations fall within `99.7%–100.8%`.
-- **Category Harmonization:** Coalesces PSA's split *Ready Made Food* rows and maps all 18 top-level PSA groups into Keepr's 10 unified categories (plus 3rd-year quick-name aliases like *Groceries*, *Travels*, *Payment*).
+![Regional Budget Shares](./backend/artifacts/charts/01_regional_budget_comparison.png)
+![Engel's Law Decile Curve](./backend/artifacts/charts/02_engels_law_decile_curve.png)
+![Food Subcategory Breakdown](./backend/artifacts/charts/03_food_subcategory_breakdown.png)
+![Philippine CPI & Purchasing Power Erosion](./backend/artifacts/charts/04_ph_cpi_inflation_erosion.png)
 
 ---
 
-## 4. Key Exploratory Data Analysis Findings
+## 3. Reusable Data Science REST API (`backend/`)
 
-Charts are generated by [`backend/ds_pipeline.py`](./backend/ds_pipeline.py) and exported to [`backend/artifacts/charts/`](./backend/artifacts/charts).
+FastAPI server (`backend/main.py` + `backend/ds_routes.py`) exposing 6 endpoints documented via Swagger UI (`/docs`):
 
-### Insight 1 — Regional Disparities: Housing Dominates NCR While Food Dominates Provinces
-
-![National & Regional Budget Shares Across the Philippines](./backend/artifacts/charts/01_regional_budget_comparison.png)
-
-- **NCR Housing Burden:** **28.8%** of NCR budgets go to Utilities & Housing — **5.9 pts** above the **22.9%** national average.
-- **Provincial Food Share:** Central Visayas (**41.9%**) and Davao Region (**39.7%**) allocate higher shares to Food than NCR (**37.7%**).
-- **Transport & Education:** CALABARZON leads commuting share (**7.5%**), while Central Visayas leads Education (**4.1%**).
-- **Takeaway:** Keepr benchmarks users dynamically against any of the **138** PSA locations instead of using fixed national rules.
-
-### Insight 2 — Engel's Law Confirmed: Food Drops 30.9 Points from 1st to 10th Income Decile
-
-![Income Decile Spending Shift — Engel's Law](./backend/artifacts/charts/02_engels_law_decile_curve.png)
-
-- **Classic Engel's Law:** Food share falls steeply from **57.6%** (1st Decile) to **26.7%** (10th Decile).
-- **Housing & Utilities Climb:** Rises from **16.6%** to **26.1%**, nearly tying Food in the richest decile.
-- **Health & Education Gap:** Health triples (**1.4% → 4.3%**) and Education rises (**2.7% → 4.2%**) as income grows.
-- **Takeaway:** Low-income families spend **74.2%** on Food + Housing alone, leaving minimal room for health emergencies.
-
-### Insight 3 — Food Vulnerability: Staples Take 23.3% of Poor Budgets; NCR Leads Dining Out
-
-![Food at Home vs. Food Outside the Home & Staples](./backend/artifacts/charts/03_food_subcategory_breakdown.png)
-
-- **Staple Exposure:** Bread & Cereals (rice and staples) consume **23.3%** of 1st-decile total spending vs. **4.5%** for the 10th decile.
-- **Urban Dining Out:** NCR spends **9.9%** of its total budget on *Food Regularly Consumed Outside the Home* — over **3×** Davao Region (**3.0%**).
-- **Protein Shift:** Fish & Seafood dominates lower deciles (**8.1%**), while Meat stays steady across income tiers.
-- **Takeaway:** Separating dining-out spending (*Jollibee*, *GrabFood*) from groceries directly targets urban overspending.
-
-### Insight 4 — Live World Bank CPI: Quantifying Real Purchasing Power Erosion in Pesos
-
-![Philippine Annual CPI Trend & Purchasing Power Erosion](./backend/artifacts/charts/04_ph_cpi_inflation_erosion.png)
-
-- **2022–2023 Spike:** Philippine annual CPI surged to **5.82%** (2022) and **5.98%** (2023) before cooling to **3.21%** (2024) and **1.66%** (2025).
-- **Real Peso Impact:** Even at **1.66%** (2025), a `₱30,000/month` household loses approximately **`₱5,976/year`** in real purchasing power.
-- **Takeaway:** Keepr translates abstract annual CPI percentages into exact peso erosion on each user's live wallet spend.
+| Method & Endpoint | Description |
+| :--- | :--- |
+| `GET /health` | Server health check (`locations_loaded: 138`, 10 unified Keepr categories). |
+| `GET /api/ds/locations` | Lists all **138** PSA FIES 2023 locations and **11** income deciles (default: `PHILIPPINES`). |
+| `GET /api/ds/benchmarks?region=PHILIPPINES&decile=All+Income+Groups` | Returns total annual family expenditure (millions PHP), major group `%` shares, implied peso millions, and Keepr's 10 category `%` benchmarks. |
+| `GET /api/ds/macro-benchmarks` | Returns live or cached World Bank PH annual CPI `%`, latest non-null year, and 10-year history. |
+| `GET /api/ds/insights?region=PHILIPPINES&decile=All+Income+Groups` | Returns top spending categories, Engel's Law 1st vs. 10th decile Food shift, and CPI purchasing power erosion. |
+| `POST /api/ds/analyze-live` | Accepts Keepr's local SQLite transactions (in PHP pesos, `centavos / 100.0`), computes user category budget shares (`%`), compares them against PSA FIES 2023 benchmarks (`variance_pct`), and merges live World Bank CPI erosion. Falls back cleanly to `dataset_fallback` when empty. |
 
 ---
 
-## 5. System Architecture & REST API (`/api/ds/*`)
-
-Python Data Science code is isolated in `backend/`; Keepr converts local SQLite centavo amounts (`amount / 100.0`) to PHP before calling the API.
-
-```mermaid
-flowchart LR
-    A["Keepr Flutter App (Android / iOS)"] -->|HTTP JSON| B["FastAPI Backend (backend/)"]
-    B --> C["PSA OpenSTAT 2023 FIES CSV"]
-    B --> D["World Bank PH CPI API (Cached)"]
-    B --> E["Exported EDA Charts (PNG)"]
-```
-
-Implemented in [`backend/ds_routes.py`](./backend/ds_routes.py):
-
-| Endpoint | Description |
-| --- | --- |
-| `GET /api/ds/locations` | Lists all 138 PSA FIES 2023 locations (`PHILIPPINES`, regions, provinces, HUCs) and 11 income deciles. |
-| `GET /api/ds/benchmarks?region=PHILIPPINES&decile=All+Income+Groups` | Returns total family expenditure (in millions) and major expenditure group percentage shares. |
-| `GET /api/ds/macro-benchmarks` | Returns live/cached Philippine annual CPI `%`, year, 10-year history, and `is_cached_fallback`. |
-| `GET /api/ds/insights?region=PHILIPPINES&decile=All+Income+Groups` | Returns aggregated FIES insights (top categories, Engel's Law food shift, and CPI erosion). |
-| `POST /api/ds/analyze-live` | Compares a user's Keepr expense shares (`%`) against PSA FIES 2023 benchmarks and live CPI erosion. |
-
----
-
-## 6. Feasibility, Impact & ASEAN Scalability
-
-- **100% Open & Zero-Cost Stack:** Official public datasets (PSA OpenSTAT + World Bank API), lightweight `pandas` + `FastAPI`, and zero licensing fees.
-- **Immediate User Impact:** Turns passive expense logging into benchmark-aware personal and group budgeting while degrading gracefully offline.
-- **ASEAN-Wide Roadmap:**
-  1. Switch `PHL` → `IDN`, `VNM`, `THA`, `MYS`, or `SGP` in [`backend/macro.py`](./backend/macro.py) for instant live CPI benchmarks across ASEAN.
-  2. Plug each ASEAN member state's household expenditure survey into [`backend/ds_pipeline.py`](./backend/ds_pipeline.py) using the same 10-category schema.
-  3. Pair with the [Companion AI Repository](https://github.com/jimcsy/Keepr-AI) to classify local merchant transactions across Southeast Asian e-wallets and superapps.
-
----
-
-## Project Structure
+## 4. Project Structure
 
 ```text
 Keepr-CS412/
-├── Context.md                           # Technical context & specification
-├── PRD.md                               # Product requirements document
-├── ISSUES.md                            # Sprint issues & tracker
+├── README.md
+├── Context.md                                # Project context & engineering guardrails
+├── PRD.md                                    # Product Requirements Document
+├── ISSUES.md                                 # 15-issue sprint backlog
 ├── presentation/
-│   └── Keepr_ASEAN_DSE_Storyboard.pptx  # ASEAN Data Science Explorers storyboard deck
-├── pubspec.yaml                         # Flutter dependencies
-├── lib/                                 # Keepr Flutter app (CS-312 core + Insights UI)
-└── backend/                             # Isolated Python Data Science backend
-    ├── requirements.txt                 # Python dependencies
+│   └── Keepr_ASEAN_DSE_Storyboard.pptx       # 12-slide ASEAN DSE presentation deck
+├── lib/                                      # Existing Keepr Flutter app (SQLite schema untouched)
+└── backend/
+    ├── requirements.txt                      # Python dependencies
     ├── data/
-    │   └── psa_fies_2023.csv            # PSA OpenSTAT 2023 FIES Table 7 dataset
-    ├── macro.py                         # World Bank PH CPI fetcher + cached fallback
-    ├── ds_pipeline.py                   # FIES cleaning, benchmarking & EDA chart generator
-    ├── ds_routes.py                     # FastAPI APIRouter for /api/ds/*
-    └── artifacts/
-        └── charts/                      # 4 exported PNG EDA visuals
+    │   └── psa_fies_2023.csv                 # PSA OpenSTAT 2023 FIES Table 7 (138 locations, cp1252)
+    ├── ds_pipeline.py                        # Cleaning, budget-share math, Keepr mapping & chart export
+    ├── macro.py                              # Live World Bank PH CPI fetcher + cached offline fallback
+    ├── ds_routes.py                          # /api/ds/* FastAPI router with strict Pydantic validation
+    ├── main.py                               # Standalone DS FastAPI app (/health + /api/ds/* + CORS)
+    ├── test_ds_pipeline.py                   # Unit tests for pipeline, macro fallback & DS routes
+    ├── test_ds_validation.py                 # Input validation tests for /api/ds/analyze-live
+    └── artifacts/charts/                     # Exported PNG EDA charts (01–04)
 ```
 
 ---
 
-## Getting Started
+## 5. Quick Start (Backend & Tests)
 
-### Python Data Science Backend (Python 3.10+)
-
-```shell
-cd backend
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-
-# Clean PSA FIES 2023 data & regenerate all 4 EDA charts
-python ds_pipeline.py
-
-# Verify World Bank CPI fetcher & offline fallback
-python macro.py
+### Setup Python Environment
+```bash
+python3 -m venv backend/.venv
+source backend/.venv/bin/activate
+pip install -r backend/requirements.txt
 ```
 
-### Flutter Mobile App
+### Run Data Cleaning & Regenerate All 4 EDA Charts
+```bash
+python backend/ds_pipeline.py
+```
 
-Requires Flutter & Dart SDK versions compatible with [`pubspec.yaml`](./pubspec.yaml):
+### Run Unit Tests (9 / 9 Passing)
+```bash
+pip install httpx
+python -m unittest backend/test_ds_pipeline.py backend/test_ds_validation.py -v
+```
 
-```shell
+### Start the Standalone Data Science FastAPI Server
+```bash
+uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload
+```
+Open **Swagger UI** at `http://127.0.0.1:8000/docs` to test every endpoint interactively.
+
+### Run the Keepr Flutter App
+```bash
 flutter pub get
 flutter run
-flutter test
 ```
 
-> **Local backend URLs:** Android Emulator `http://10.0.2.2:8000` · iOS Simulator / Desktop `http://127.0.0.1:8000` · Physical device `http://<HOST_LAN_IP>:8000`
-
 ---
 
-## Tech Stack
+## 6. Credits & Baseline Attribution
 
-- **Data Science Backend:** Python, FastAPI, Uvicorn, pandas, requests, matplotlib, seaborn
-- **Official Data Sources:** PSA OpenSTAT 2023 FIES (Table 7), World Bank Open Data API (`FP.CPI.TOTL.ZG`)
-- **Mobile Frontend:** Flutter, Dart, Provider, `sqflite`, `shared_preferences`
-
----
-
-## Attribution & License
-
-Developed for **CS-412 (Data Science)** as a continuation of the original CS-312 Mobile Computing Keepr repository ([github.com/ry6969/Keepr](https://github.com/ry6969/Keepr)).
-
-| Original CS-312 Contributor | Role / GitHub |
-| --- | --- |
-| **Canalita, Harry D.** | *Lead Developer / [ry6969](https://github.com/ry6969)* |
-| **Gupilan, Shanlee Yvonne T.** | *UI Design, Documentation, Experience Testing / [Shanleegupilan8](https://github.com/Shanleegupilan8)* |
-| **Mendoza, Laurence** | *UI Asset Design, Documentation, Presentation / [laur0819codes](https://github.com/laur0819codes)* |
+- **Keepr Baseline App (Mobile Computing CS-312):** Originally built by 3rd-year developers **Harry D. Canalita**, **Shanlee Yvonne T. Gupilan**, and **Laurence Mendoza**.
+- **Data Science Extension (CS-412):** 4th-year integration built on top of Keepr with zero modifications to Keepr's local SQLite schema.

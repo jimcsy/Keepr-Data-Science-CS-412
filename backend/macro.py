@@ -14,8 +14,9 @@ WORLD_BANK_CPI_URL = (
     "https://api.worldbank.org/v2/country/PHL/indicator/"
     "FP.CPI.TOTL.ZG?format=json&per_page=10"
 )
-REQUEST_TIMEOUT_SECONDS = 4.0
+REQUEST_TIMEOUT_SECONDS = 1.0
 CACHE_TTL_SECONDS = 3600.0
+FALLBACK_CACHE_TTL_SECONDS = 15.0
 
 # Realistic World Bank WDI Philippines annual CPI (%) fallback for offline demos.
 FALLBACK_HISTORY: List[Dict[str, Any]] = [
@@ -104,7 +105,10 @@ def get_macro_benchmarks(
     if (
         not force_refresh
         and _cached_payload is not None
-        and (now - _cached_at) < CACHE_TTL_SECONDS
+        and (now - _cached_at) < (
+            FALLBACK_CACHE_TTL_SECONDS
+            if _cached_payload.get("is_cached_fallback") else CACHE_TTL_SECONDS
+        )
     ):
         return dict(_cached_payload)
 
@@ -119,8 +123,11 @@ def get_macro_benchmarks(
         if _cached_payload is not None:
             stale = dict(_cached_payload)
             stale["is_cached_fallback"] = True
-            return stale
-        return _build_fallback_response()
+            _cached_payload = stale
+        else:
+            _cached_payload = _build_fallback_response()
+        _cached_at = time.monotonic()
+        return dict(_cached_payload)
 
 
 def compute_inflation_erosion(amount_php: float, cpi_pct: float) -> Dict[str, float]:

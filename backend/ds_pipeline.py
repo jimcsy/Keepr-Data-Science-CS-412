@@ -344,7 +344,10 @@ def export_eda_charts(output_dir: Path = CHARTS_DIR) -> List[Path]:
     import matplotlib.pyplot as plt
     import seaborn as sns
 
-    from macro import compute_inflation_erosion, get_macro_benchmarks
+    try:
+        from .macro import compute_inflation_erosion, get_macro_benchmarks
+    except ImportError:
+        from macro import compute_inflation_erosion, get_macro_benchmarks
 
     output_dir.mkdir(parents=True, exist_ok=True)
     sns.set_theme(style="whitegrid", context="notebook")
@@ -359,6 +362,25 @@ def export_eda_charts(output_dir: Path = CHARTS_DIR) -> List[Path]:
         ("REGION VII - CENTRAL VISAYAS", "Central Visayas"),
         ("REGION XI - DAVAO REGION", "Davao Region"),
     ]
+    provinces = [
+        loc for loc in data.locations
+        if loc not in (DEFAULT_REGION, "CARAGA", "Pateros")
+        and "REGION" not in loc.upper()
+        and not loc.lstrip(".").casefold().startswith("city of ")
+        and not loc.casefold().endswith(" city")
+    ]
+    province_food = {
+        loc: get_region_benchmarks(loc)["keepr_category_benchmarks"]["Food"]
+        for loc in provinces
+    }
+    province_highlights = [
+        (min(province_food, key=province_food.get), "lowest"),
+        (max(province_food, key=province_food.get), "highest"),
+    ]
+    chart1_locations = featured_regions + [
+        (loc, f"{loc.title()}\n({rank} province Food share)")
+        for loc, rank in province_highlights
+    ]
 
     # ------------------------------------------------------------------
     # Chart 1: National & Regional Budget Shares (Top 6 Keepr Categories)
@@ -367,12 +389,12 @@ def export_eda_charts(output_dir: Path = CHARTS_DIR) -> List[Path]:
         "Food",
         "Utilities & Housing",
         "Transport",
-        "Shopping & Clothing",
+        "Health",
         "Communication",
         "Education",
     ]
     rows_c1 = []
-    for raw_loc, short_label in featured_regions:
+    for raw_loc, short_label in chart1_locations:
         bench = get_region_benchmarks(raw_loc, DEFAULT_DECILE)
         cat_map = bench["keepr_category_benchmarks"]
         for cat in top_cats:
@@ -381,7 +403,7 @@ def export_eda_charts(output_dir: Path = CHARTS_DIR) -> List[Path]:
             )
     df_c1 = pd.DataFrame(rows_c1)
 
-    fig, ax = plt.subplots(figsize=(11, 6.2))
+    fig, ax = plt.subplots(figsize=(13, 8))
     sns.barplot(
         data=df_c1,
         y="Category",
@@ -419,12 +441,16 @@ def export_eda_charts(output_dir: Path = CHARTS_DIR) -> List[Path]:
         ("Health", "#e7298a", (0, -11), (6, 7)),
         ("Education", "#66a61e", (0, 7), (6, -2)),
         ("Communication", "#e6ab02", (0, -2), (6, -11)),
+        ("Insurance and Financial Services", "#a6761d", (0, -13), (6, 12)),
     ]
 
     fig, ax = plt.subplots(figsize=(10.5, 5.8))
     for cat, color, left_off, right_off in tracked_cats:
         vals = [
-            get_region_benchmarks(DEFAULT_REGION, dec)["keepr_category_benchmarks"][cat]
+            get_region_benchmarks(DEFAULT_REGION, dec)[
+                "major_group_shares" if cat == "Insurance and Financial Services"
+                else "keepr_category_benchmarks"
+            ][cat]
             for dec in deciles
         ]
         ax.plot(
@@ -435,6 +461,10 @@ def export_eda_charts(output_dir: Path = CHARTS_DIR) -> List[Path]:
             label=cat,
             color=color,
         )
+        # Keep labels on the three largest curves; the smaller curves are
+        # identified by the legend rather than overlapping endpoint labels.
+        if cat not in ("Food", "Utilities & Housing", "Transport"):
+            continue
         # Annotate 1st and 10th decile endpoints with non-overlapping offsets
         ax.annotate(
             f"{vals[0]:.1f}%",
@@ -465,7 +495,10 @@ def export_eda_charts(output_dir: Path = CHARTS_DIR) -> List[Path]:
     ax.set_xlabel("Per Capita Income Decile (Poorest 1st -> Richest 10th)")
     ax.set_ylabel("Share of Total Family Expenditure (%)")
     ax.set_ylim(0, 64)
-    ax.legend(title="Expense Category", loc="upper right", ncol=2, frameon=True)
+    ax.legend(
+        title="Expense Category", loc="upper center", bbox_to_anchor=(0.5, -0.19),
+        ncol=3, frameon=True, fontsize=8,
+    )
     p2 = output_dir / "02_engels_law_decile_curve.png"
     fig.savefig(p2, dpi=150, bbox_inches="tight")
     plt.close(fig)

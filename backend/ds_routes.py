@@ -8,10 +8,11 @@ Mount in backend/main.py via:
 from __future__ import annotations
 
 from collections import defaultdict
-from typing import Any, Dict, List, Optional
+from datetime import datetime
+from typing import Annotated, Any, Dict, List, Literal, Optional
 
 from fastapi import APIRouter, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 try:
     from ds_pipeline import (
@@ -40,11 +41,25 @@ router = APIRouter(prefix="/api/ds", tags=["Data Science"])
 
 
 class LiveTransactionItem(BaseModel):
-    name: str = Field(..., description="Transaction name (optionally prefixed with [Category])")
-    amount: float = Field(..., ge=0.0, description="Amount in PHP pesos (centavos / 100.0)")
-    type: str = Field("expense", description="'expense' or 'income'")
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] = Field(
+        ..., description="Transaction name (optionally prefixed with [Category])"
+    )
+    amount: float = Field(..., ge=0.0, allow_inf_nan=False, description="Amount in PHP pesos (centavos / 100.0)")
+    type: Literal["expense", "income"] = Field("expense", description="'expense' or 'income'")
     timestamp: Optional[str] = Field(None, description="ISO-8601 timestamp")
-    wallet_type: str = Field("solo", description="'solo' or 'group'")
+    wallet_type: Literal["solo", "group"] = Field("solo", description="'solo' or 'group'")
+
+    @field_validator("timestamp")
+    @classmethod
+    def validate_timestamp(cls, value: Optional[str]) -> Optional[str]:
+        if value is not None:
+            try:
+                datetime.fromisoformat(value[:-1] + "+00:00" if value.endswith(("Z", "z")) else value)
+                if len(value) < 11 or value[10] not in ("T", "t", " "):
+                    raise ValueError("Missing time component")
+            except ValueError as exc:
+                raise ValueError("timestamp must be an ISO-8601 date and time") from exc
+        return value
 
 
 class AnalyzeLiveRequest(BaseModel):
